@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05070d">
+<title>Orrery 3D — Simulador Orbital</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#05070d;
+  --panel:rgba(14,18,30,.82);
+  --panel2:rgba(20,26,42,.92);
+  --line:rgba(232,222,196,.12);
+  --txt:#eef1f7;
+  --dim:#8d96aa;
+  --brass:#e8c476;
+  --brass-soft:rgba(232,196,118,.16);
+  --r:18px;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:var(--bg)}
+body{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--txt);user-select:none;-webkit-user-select:none}
+canvas#cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+
+.topbar{position:fixed;top:calc(10px + env(safe-area-inset-top));left:12px;right:12px;display:flex;align-items:center;gap:10px;pointer-events:none;z-index:30}
+.topbar>*{pointer-events:auto}
+.iconbtn{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--txt);display:grid;place-items:center;cursor:pointer;flex:none;transition:transform .15s}
+.iconbtn:active{transform:scale(.92)}
+.iconbtn.ar-on{border-color:rgba(232,196,118,.6);color:var(--brass);background:var(--brass-soft)}
+.iconbtn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+.readout{margin-left:auto;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:999px;padding:10px 18px;text-align:right;line-height:1.15}
+.readout .d{font-size:15px;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.readout .s{font-size:10.5px;color:var(--brass);text-transform:uppercase;letter-spacing:.14em}
+
+.stack{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none;z-index:30}
+.stack>*{pointer-events:auto}
+.pill{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:999px;padding:8px 16px 8px 8px;box-shadow:0 8px 32px rgba(0,0,0,.45)}
+.playbtn{width:42px;height:42px;border-radius:50%;border:1px solid rgba(232,196,118,.4);background:var(--brass-soft);color:var(--brass);display:grid;place-items:center;cursor:pointer;flex:none}
+.playbtn svg{width:16px;height:16px;fill:currentColor}
+.pill input[type=range]{width:min(150px,34vw);accent-color:var(--brass)}
+.spdlab{font-size:11.5px;color:var(--dim);min-width:64px;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.card{align-self:flex-start;max-width:min(330px,92vw);background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:var(--r);padding:14px 16px;display:none;animation:up .25s ease;position:relative}
+.card.show{display:block}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.card h2{font-family:'Instrument Serif',serif;font-style:italic;font-weight:400;font-size:22px;color:var(--brass);display:flex;align-items:baseline;gap:8px}
+.card h2 small{font-family:'Space Grotesk';font-style:normal;font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.14em}
+.card .x{position:absolute;top:8px;right:10px;color:var(--dim);background:none;border:none;font-size:18px;cursor:pointer;padding:4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin-top:10px}
+.kv .k{font-size:9.5px;text-transform:uppercase;letter-spacing:.13em;color:var(--dim)}
+.kv .v{font-size:13.5px;font-variant-numeric:tabular-nums}
+
+.lcpanel{width:min(560px,100%);background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:var(--r);padding:10px 14px 8px;display:none}
+.lcpanel.show{display:block}
+.lcpanel .hd{display:flex;justify-content:space-between;align-items:baseline;font-size:10px;text-transform:uppercase;letter-spacing:.14em;color:var(--dim)}
+.lcpanel .hd b{color:var(--brass);font-weight:500}
+canvas#lc{width:100%;height:86px;display:block;margin-top:4px}
+
+.scrim{position:fixed;inset:0;background:rgba(2,4,9,.5);opacity:0;pointer-events:none;transition:opacity .3s;z-index:40}
+.scrim.show{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;left:0;bottom:0;width:min(330px,86vw);background:var(--panel2);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border-right:1px solid var(--line);transform:translateX(-105%);transition:transform .34s cubic-bezier(.32,.72,.25,1);z-index:50;overflow-y:auto;padding:calc(18px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));scrollbar-width:thin}
+.drawer.open{transform:none}
+.drawer h1{font-family:'Instrument Serif',serif;font-weight:400;font-size:30px;line-height:1}
+.drawer h1 i{color:var(--brass)}
+.drawer .sub{font-size:10.5px;color:var(--dim);letter-spacing:.13em;text-transform:uppercase;margin:6px 0 18px}
+.sec{margin-bottom:22px}
+.sec>h3{font-size:10px;text-transform:uppercase;letter-spacing:.18em;color:var(--brass);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.sec>h3::after{content:"";flex:1;height:1px;background:var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--dim);border-radius:999px;padding:8px 14px;font-size:12.5px;font-family:inherit;cursor:pointer;transition:.18s}
+.chip.on{border-color:rgba(232,196,118,.55);background:var(--brass-soft);color:var(--brass)}
+.row{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px dashed rgba(255,255,255,.05)}
+.row:last-child{border-bottom:none}
+.row .t{font-size:13.5px}
+.row .t small{display:block;font-size:10.5px;color:var(--dim);margin-top:1px}
+.sw{position:relative;width:42px;height:24px;flex:none}
+.sw input{opacity:0;width:100%;height:100%;position:absolute;cursor:pointer;z-index:1}
+.sw i{position:absolute;inset:0;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid var(--line);transition:.2s}
+.sw i::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--dim);transition:.2s}
+.sw input:checked+i{background:var(--brass-soft);border-color:rgba(232,196,118,.5)}
+.sw input:checked+i::after{left:20px;background:var(--brass)}
+.daterow{display:flex;gap:8px}
+.daterow input[type=date]{flex:1;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;color:var(--txt);font-family:inherit;font-size:13px;padding:9px 12px;color-scheme:dark}
+.btn{border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--txt);border-radius:12px;padding:9px 14px;font-size:13px;font-family:inherit;cursor:pointer;transition:.18s}
+.btn:active{transform:scale(.97)}
+.btn.gold{border-color:rgba(232,196,118,.5);background:var(--brass-soft);color:var(--brass)}
+.btn.wide{width:100%;margin-top:4px}
+.ecl{margin-top:10px;display:none;flex-direction:column;gap:6px}
+.ecl.show{display:flex}
+.ecl button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);background:rgba(255,255,255,.03);border-radius:12px;padding:9px 12px;color:var(--txt);font-family:inherit;font-size:12.5px;cursor:pointer}
+.ecl button:active{background:var(--brass-soft)}
+.ecl .tag{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--brass);white-space:nowrap}
+.about{font-size:11px;color:var(--dim);line-height:1.55;border-top:1px solid var(--line);padding-top:14px}
+.hint{font-size:11px;color:var(--dim);margin-top:8px}
+.hide{display:none !important}
+@media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+</style>
+</head>
+<body>
+
+<canvas id="cv"></canvas>
+
+<div class="topbar">
+  <button class="iconbtn" id="btnMenu" aria-label="Abrir menu">
+    <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+  </button>
+  <button class="iconbtn" id="btnAR" aria-label="Realidade aumentada">
+    <svg viewBox="0 0 24 24"><path d="M12 3 4.5 7.2v8.6L12 20l7.5-4.2V7.2L12 3z"/><path d="M12 11.5 4.5 7.2M12 11.5l7.5-4.3M12 11.5V20"/></svg>
+  </button>
+  <div class="readout">
+    <div class="d" id="dateOut">—</div>
+    <div class="s" id="sysOut">Sistema Solar · 3D</div>
+  </div>
+</div>
+
+<div class="stack">
+  <div class="card" id="infoCard">
+    <button class="x" id="infoX" aria-label="Fechar">×</button>
+    <h2 id="infoName">—<small id="infoKind"></small></h2>
+    <div class="grid" id="infoGrid"></div>
+  </div>
+
+  <div class="lcpanel" id="lcPanel">
+    <div class="hd"><span>Curva de luz · trânsitos <b>(observador no plano orbital)</b></span><span id="lcCap">—</span></div>
+    <canvas id="lc"></canvas>
+  </div>
+
+  <div class="pill">
+    <button class="playbtn" id="btnPlay" aria-label="Pausar / continuar">
+      <svg id="icPause" viewBox="0 0 16 16"><rect x="2.5" y="2" width="3.6" height="12" rx="1"/><rect x="9.9" y="2" width="3.6" height="12" rx="1"/></svg>
+      <svg id="icPlay" viewBox="0 0 16 16" style="display:none"><path d="M4 2.2v11.6c0 .9 1 1.5 1.8 1L15 9.2c.8-.5.8-1.7 0-2.2L5.8 1.2C5 .7 4 1.3 4 2.2z"/></svg>
+    </button>
+    <input type="range" id="spd" min="-100" max="100" step="1" value="34" aria-label="Velocidade do tempo">
+    <span class="spdlab" id="spdLab">—</span>
+  </div>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer">
+  <h1>Orrery<i> 3D.</i></h1>
+  <div class="sub">mecânica orbital de primeiros princípios</div>
+
+  <div class="sec">
+    <h3>Sistema</h3>
+    <div class="chips" id="sysChips"></div>
+  </div>
+
+  <div class="sec">
+    <h3>Tempo</h3>
+    <div class="daterow">
+      <input type="date" id="dateIn" aria-label="Ir para data">
+      <button class="btn" id="btnToday">Hoje</button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h3>Visualização</h3>
+    <div class="row"><div class="t">Órbitas</div><label class="sw"><input type="checkbox" id="tgOrbits" checked><i></i></label></div>
+    <div class="row"><div class="t">Rótulos</div><label class="sw"><input type="checkbox" id="tgLabels" checked><i></i></label></div>
+    <div class="row"><div class="t">Zona habitável</div><label class="sw"><input type="checkbox" id="tgHZ" checked><i></i></label></div>
+    <div class="row"><div class="t">Escala real<small>desativado: escala didática comprimida</small></div><label class="sw"><input type="checkbox" id="tgScale"><i></i></label></div>
+    <div class="row"><div class="t">2ª lei de Kepler<small>áreas varridas do corpo selecionado</small></div><label class="sw"><input type="checkbox" id="tgSweep"><i></i></label></div>
+    <div class="row"><div class="t">Curva de luz<small>trânsitos vistos de canto</small></div><label class="sw"><input type="checkbox" id="tgLC"><i></i></label></div>
+    <button class="btn wide" id="btnCam">Resetar câmera</button>
+    <div class="hint">1 dedo gira · 2 dedos aproximam e movem · toque seleciona um corpo. Botão ⬡ na barra superior: AR pela câmera (Android Chrome ancora numa superfície; demais aparelhos usam o giroscópio). Requer página em HTTPS.</div>
+  </div>
+
+  <div class="sec solarOnly">
+    <h3>Referencial</h3>
+    <div class="row"><div class="t">Modo geocêntrico<small>retrogradação vista da Terra</small></div><label class="sw"><input type="checkbox" id="tgGeo"><i></i></label></div>
+    <div class="row"><div class="t">Epiciclos<small>equivalência geométrica de Ptolomeu</small></div><label class="sw"><input type="checkbox" id="tgEpi"><i></i></label></div>
+  </div>
+
+  <div class="sec solarOnly">
+    <h3>Eventos</h3>
+    <button class="btn gold wide" id="btnEcl">Próximos eclipses (Sol e Lua)</button>
+    <div class="ecl" id="eclList"></div>
+  </div>
+
+  <div class="about">
+    Propagação kepleriana com elementos do JPL (inclinações reais em 3D) e equação de Kepler por Newton-Raphson. Velocidades por vis-viva. Eclipses pelos algoritmos de Meeus. Trânsitos com geometria exata de sobreposição de discos. Tamanhos dos corpos fora de escala para visibilidade.
+  </div>
+</aside>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+/* ================== ===MATH-START=== ================== */
+const RAD=Math.PI/180, TAU=Math.PI*2;
+const AU_KM=1.495978707e8, GM_SUN=1.32712440018e11, RSUN_AU=0.00465047, RE_AU=4.2635e-5;
+const n360=x=>((x%360)+360)%360;
+const dateToJD=d=>d.getTime()/86400000+2440587.5;
+const jdToDate=jd=>new Date((jd-2440587.5)*86400000);
+
+function solveKepler(M,e){
+  M=((M+Math.PI)%TAU+TAU)%TAU-Math.PI;
+  let E=e<0.8?M:Math.PI*Math.sign(M||1);
+  for(let i=0;i<24;i++){
+    const f=E-e*Math.sin(E)-M, fp=1-e*Math.cos(E), dE=f/fp;
+    E-=dE; if(Math.abs(dE)<1e-12)break;
+  }
+  return E;
+}
+function orbToEcl(xp,yp,w,i,O){
+  const cw=Math.cos(w),sw=Math.sin(w),cO=Math.cos(O),sO=Math.sin(O),ci=Math.cos(i),si=Math.sin(i);
+  return {
+    x:(cw*cO-sw*sO*ci)*xp+(-sw*cO-cw*sO*ci)*yp,
+    y:(cw*sO+sw*cO*ci)*xp+(-sw*sO+cw*cO*ci)*yp,
+    z:(sw*si)*xp+(cw*si)*yp
+  };
+}
+const JPL=[
+["Mercúrio","#c9b8a6",0.383,[0.38709927,0.20563593,7.00497902,252.25032350,77.45779628,48.33076593],[0.00000037,0.00001906,-0.00594749,149472.67411175,0.16047689,-0.12534081]],
+["Vênus","#e8cf9e",0.949,[0.72333566,0.00677672,3.39467605,181.97909950,131.60246718,76.67984255],[0.00000390,-0.00004107,-0.00078890,58517.81538729,0.00268329,-0.27769418]],
+["Terra","#7fb2e5",1.0,[1.00000261,0.01671123,-0.00001531,100.46457166,102.93768193,0.0],[0.00000562,-0.00004392,-0.01294668,35999.37244981,0.32327364,0.0]],
+["Marte","#e08a5e",0.532,[1.52371034,0.09339410,1.84969142,-4.55343205,-23.94362959,49.55953891],[0.00001847,0.00007882,-0.00813131,19140.30268499,0.44441088,-0.29257343]],
+["Júpiter","#dcb188",11.21,[5.20288700,0.04838624,1.30439695,34.39644051,14.72847983,100.47390909],[-0.00011607,-0.00013253,-0.00183714,3034.74612775,0.21252668,0.20469106]],
+["Saturno","#e5cf9f",9.45,[9.53667594,0.05386179,2.48599187,49.95424423,92.59887831,113.66242448],[-0.00125060,-0.00050991,0.00193609,1222.49362201,-0.41897216,-0.28867794]],
+["Urano","#a9d6dc",4.01,[19.18916464,0.04725744,0.77263783,313.23810451,170.95427630,74.01692503],[-0.00196176,-0.00004397,-0.00242939,428.48202785,0.40805281,0.04240589]],
+["Netuno","#7e9bdc",3.88,[30.06992276,0.00859048,1.77004347,-55.12002969,44.96476227,131.78422574],[0.00026291,0.00005105,0.00035372,218.45945325,-0.32241464,-0.00508664]]
+];
+function jplPos(b,jd){
+  const T=(jd-2451545)/36525, e0=b.el, r=b.rt;
+  const a=e0[0]+r[0]*T, e=e0[1]+r[1]*T, I=(e0[2]+r[2]*T)*RAD;
+  const L=e0[3]+r[3]*T, vp=e0[4]+r[4]*T, O=e0[5]+r[5]*T;
+  const w=(vp-O)*RAD, M=(L-vp)*RAD;
+  const E=solveKepler(M,e);
+  const xp=a*(Math.cos(E)-e), yp=a*Math.sqrt(1-e*e)*Math.sin(E);
+  const p=orbToEcl(xp,yp,w,I,O*RAD);
+  p.a=a; p.e=e; p.r=Math.hypot(p.x,p.y,p.z);
+  return p;
+}
+function elPos(b,jd){
+  const M=TAU*(((jd-b.T0)/b.P)%1);
+  const E=solveKepler(M,b.e);
+  const xp=b.a*(Math.cos(E)-b.e), yp=b.a*Math.sqrt(1-b.e*b.e)*Math.sin(E);
+  const p=orbToEcl(xp,yp,(b.w||0)*RAD,(b.i||0)*RAD,(b.O||0)*RAD);
+  p.a=b.a; p.e=b.e; p.r=Math.hypot(p.x,p.y,p.z);
+  return p;
+}
+const bodyPos=(b,jd)=>b.el?jplPos(b,jd):elPos(b,jd);
+
+function eclipseAt(kk){
+  const lunar=(kk%1)!==0;
+  const T=kk/1236.85, T2=T*T, T3=T2*T, T4=T3*T;
+  let JDE=2451550.09766+29.530588861*kk+0.00015437*T2-1.50e-7*T3+7.3e-10*T4;
+  const Ecc=1-0.002516*T-0.0000074*T2;
+  const M =n360(2.5534+29.10535670*kk-0.0000014*T2-1.1e-7*T3)*RAD;
+  const Mp=n360(201.5643+385.81693528*kk+0.0107582*T2+0.00001238*T3-5.8e-8*T4)*RAD;
+  const F =n360(160.7108+390.67050284*kk-0.0016118*T2-2.27e-6*T3+1.1e-8*T4)*RAD;
+  const Om=n360(124.7746-1.56375588*kk+0.0020672*T2+2.15e-6*T3)*RAD;
+  if(Math.abs(Math.sin(F))>0.36) return null;
+  const F1=F-0.02665*RAD*Math.sin(Om);
+  const A1=n360(299.77+0.107408*kk-0.009173*T2)*RAD;
+  const c1=lunar?-0.4065:-0.4075, c2=lunar?0.1727:0.1721;
+  JDE+= c1*Math.sin(Mp)+c2*Ecc*Math.sin(M)+0.0161*Math.sin(2*Mp)-0.0097*Math.sin(2*F1)
+      +0.0073*Ecc*Math.sin(Mp-M)-0.0050*Ecc*Math.sin(Mp+M)-0.0023*Math.sin(Mp-2*F1)
+      +0.0021*Ecc*Math.sin(2*M)+0.0012*Math.sin(Mp+2*F1)+0.0006*Ecc*Math.sin(2*Mp+M)
+      -0.0004*Math.sin(3*Mp)-0.0003*Ecc*Math.sin(M+2*F1)+0.0003*Math.sin(A1)
+      -0.0002*Ecc*Math.sin(M-2*F1)-0.0002*Ecc*Math.sin(2*Mp-M)-0.0002*Math.sin(Om);
+  const P=0.2070*Ecc*Math.sin(M)+0.0024*Ecc*Math.sin(2*M)-0.0392*Math.sin(Mp)
+        +0.0116*Math.sin(2*Mp)-0.0073*Ecc*Math.sin(Mp+M)+0.0067*Ecc*Math.sin(Mp-M)+0.0118*Math.sin(2*F1);
+  const Q=5.2207-0.0048*Ecc*Math.cos(M)+0.0020*Ecc*Math.cos(2*M)-0.3299*Math.cos(Mp)
+        -0.0060*Ecc*Math.cos(Mp+M)+0.0041*Ecc*Math.cos(Mp-M);
+  const W=Math.abs(Math.cos(F1));
+  const g=(P*Math.cos(F1)+Q*Math.sin(F1))*(1-0.0048*W);
+  const u=0.0059+0.0046*Ecc*Math.cos(M)-0.0182*Math.cos(Mp)+0.0004*Math.cos(2*Mp)-0.0005*Math.cos(M+Mp);
+  const ag=Math.abs(g);
+  if(!lunar){
+    if(ag>1.5433+u) return null;
+    let type;
+    if(ag<0.9972) type=u<0?"Total":(u>0.0047?"Anular":"Híbrido");
+    else type="Parcial";
+    return {jd:JDE,kind:"Solar",type};
+  }else{
+    const pen=(1.5573+u-ag)/0.5450, umb=(1.0128-u-ag)/0.5450;
+    let type=null;
+    if(umb>=1) type="Total"; else if(umb>0) type="Parcial"; else if(pen>0) type="Penumbral";
+    if(!type) return null;
+    return {jd:JDE,kind:"Lunar",type};
+  }
+}
+function nextEclipses(jd,count){
+  const yr=(jd-2451545)/365.25+2000;
+  let kk=Math.floor((yr-2000)*12.3685*2)/2-1.5;
+  const out=[]; let guard=0;
+  while(out.length<count && guard++<600){
+    const r=eclipseAt(kk);
+    if(r && r.jd>jd) out.push(r);
+    kk+=0.5;
+  }
+  return out;
+}
+function diskOverlap(R,r,d){
+  if(d>=R+r) return 0;
+  if(d<=Math.abs(R-r)){const m=Math.min(R,r);return Math.PI*m*m;}
+  const a=r*r*Math.acos((d*d+r*r-R*R)/(2*d*r));
+  const b=R*R*Math.acos((d*d+R*R-r*r)/(2*d*R));
+  const c=0.5*Math.sqrt(Math.max(0,(-d+r+R)*(d+r-R)*(d-r+R)*(d+r+R)));
+  return a+b-c;
+}
+/* ================== ===MATH-END=== ================== */
+
+/* ---------------- sistemas ---------------- */
+const hzOf=L=>[Math.sqrt(L/1.1),Math.sqrt(L/0.53)];
+function mk(name,color,Re,a,e,P,w,ph){return{name,color,Re,a,e,P,w:w||0,i:0,O:0,T0:2451545+(ph||0)*P};}
+const SYSTEMS={
+ solar:{label:"Sistema Solar",star:{name:"Sol",R:1,M:1,L:1,c:0xffd98a},tscale:1,fitR:32,hz:[0.95,1.37],
+  bodies:JPL.map(j=>({name:j[0],color:j[1],Re:j[2],el:j[3],rt:j[4]})).concat([
+   {name:"Plutão",color:"#c8b6c9",Re:0.187,a:39.482,e:0.2488,i:17.16,O:110.30,w:113.83,P:90560,T0:2447799.9},
+   {name:"Halley",color:"#9fd8e8",Re:0.0017,a:17.834,e:0.96714,i:162.26,O:58.42,w:111.33,P:27510,T0:2446467.4,comet:true}
+  ])},
+ trappist:{label:"TRAPPIST-1",star:{name:"TRAPPIST-1",R:0.119,M:0.0898,L:0.000553,c:0xff9a6b},tscale:0.02,hz:hzOf(0.000553),
+  bodies:[mk("b","#d9a05f",1.12,0.01154,0.006,1.5109,10,.07),mk("c","#d8b06f",1.10,0.01580,0.007,2.4219,80,.31),
+          mk("d","#c9c08a",0.79,0.02227,0.008,4.0492,160,.55),mk("e","#8fc9a5",0.92,0.02925,0.005,6.1010,230,.79),
+          mk("f","#7fb7c9",1.05,0.03849,0.010,9.2075,300,.13),mk("g","#7f9fd8",1.13,0.04683,0.002,12.3524,20,.43),
+          mk("h","#a8a0c9",0.76,0.06189,0.006,18.7729,120,.67)]},
+ proxima:{label:"Proxima Centauri",star:{name:"Proxima Cen",R:0.154,M:0.122,L:0.0017,c:0xff8d68},tscale:0.02,hz:hzOf(0.0017),
+  bodies:[mk("d","#c9b27f",0.81,0.02885,0.04,5.122,40,.2),
+          mk("b","#8fc9a5",1.07,0.04857,0.02,11.184,140,.6),
+          mk("c (cand.)","#9fb0d0",1.80,1.489,0.04,1928,260,.35)]},
+ kepler90:{label:"Kepler-90",star:{name:"Kepler-90",R:1.2,M:1.2,L:1.7,c:0xfff0c9},tscale:0.2,hz:hzOf(1.7),
+  bodies:[mk("b","#cfae7f",1.31,0.074,0.01,7.008,15,.1),mk("c","#d8bb8a",1.18,0.089,0.01,8.719,70,.4),
+          mk("i","#c9c79a",1.32,0.107,0.01,14.449,130,.7),mk("d","#9fc9b0",2.87,0.32,0.01,59.737,190,.25),
+          mk("e","#8fb8c9",2.66,0.42,0.01,91.939,250,.5),mk("f","#8aa5d0",2.88,0.48,0.01,124.914,310,.8),
+          mk("g","#d0b8e0",8.13,0.71,0.02,210.607,30,.15),mk("h","#e0c89a",11.32,1.01,0.01,331.60,100,.62)]}
+};
+for(const k in SYSTEMS){const s=SYSTEMS[k]; if(!s.fitR) s.fitR=Math.max(...s.bodies.map(b=>(b.a||b.el[0])*(1+(b.e??b.el?.[1]??0))))*1.12;}
+
+/* ---------------- estado ---------------- */
+const st={
+  sys:"solar", jd:dateToJD(new Date()), playing:true,
+  real:false, geo:false, epi:false, sweep:false, lcOn:false,
+  orbits:true, labels:true, hz:true,
+  sel:null, trail:[], lcBuf:[], lastJd:null, lastTrailJd:null
+};
+const DEXP=0.58;
+const sysNow=()=>SYSTEMS[st.sys];
+const tfR=r=>st.real?r:Math.pow(r,DEXP);
+function w3(out,x,y,z){ // eclíptica (x,y,z) -> mundo Three (X=x', Y=z', Z=y'), com compressão radial
+  const r=Math.hypot(x,y,z);
+  const k=r<1e-12?0:tfR(r)/r;
+  out.set(x*k,z*k,y*k);
+  return out;
+}
+
+/* ---------------- three.js ---------------- */
+const cv=document.getElementById("cv");
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+renderer.setClearColor(0x05070d,1);
+renderer.xr.enabled=true;
+const scene=new THREE.Scene();
+const arRoot=new THREE.Group();scene.add(arRoot);
+const camera=new THREE.PerspectiveCamera(55,1,1e-5,1e7);
+let W=innerWidth,H=innerHeight;
+function resize(){
+  W=innerWidth;H=innerHeight;
+  if(!renderer.xr.isPresenting){
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+    renderer.setSize(W,H,false);
+    camera.aspect=W/H; camera.updateProjectionMatrix();
+  }
+  const r=lcCv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);
+  lcCv.width=Math.max(10,r.width*d);lcCv.height=Math.max(10,r.height*d);
+  lctx.setTransform(d,0,0,d,0,0);
+}
+const lcCv=document.getElementById("lc"),lctx=lcCv.getContext("2d");
+addEventListener("resize",resize);
+
+/* câmera orbital própria */
+const rig={theta:0.7,phi:1.02,dist:10,tgt:new THREE.Vector3()};
+function updCam(){
+  rig.phi=Math.max(0.06,Math.min(Math.PI-0.06,rig.phi));
+  const s=Math.sin(rig.phi);
+  camera.position.set(
+    rig.tgt.x+rig.dist*s*Math.cos(rig.theta),
+    rig.tgt.y+rig.dist*Math.cos(rig.phi),
+    rig.tgt.z+rig.dist*s*Math.sin(rig.theta));
+  camera.lookAt(rig.tgt);
+}
+function resetCam(){
+  rig.theta=0.7; rig.phi=1.02; rig.tgt.set(0,0,0);
+  rig.dist=tfR(sysNow().fitR)*2.6;
+}
+
+/* texturas utilitárias */
+function glowTex(){
+  const c=document.createElement("canvas");c.width=c.height=128;
+  const g=c.getContext("2d"),gr=g.createRadialGradient(64,64,0,64,64,64);
+  gr.addColorStop(0,"rgba(255,245,220,1)");gr.addColorStop(0.25,"rgba(255,220,150,0.55)");
+  gr.addColorStop(0.6,"rgba(255,190,110,0.12)");gr.addColorStop(1,"rgba(255,180,90,0)");
+  g.fillStyle=gr;g.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+}
+function ringTex(){
+  const c=document.createElement("canvas");c.width=c.height=128;
+  const g=c.getContext("2d");
+  g.strokeStyle="rgba(232,196,118,0.95)";g.lineWidth=5;
+  g.beginPath();g.arc(64,64,56,0,TAU);g.stroke();
+  return new THREE.CanvasTexture(c);
+}
+function labelTex(text){
+  const d=2,c=document.createElement("canvas");
+  const f=`500 ${26*d}px 'Space Grotesk',sans-serif`;
+  const m=c.getContext("2d");m.font=f;
+  const w=Math.ceil(m.measureText(text).width)+16*d;
+  c.width=w;c.height=40*d;
+  const g=c.getContext("2d");
+  g.font=f;g.textAlign="center";g.textBaseline="middle";
+  g.shadowColor="rgba(0,0,0,0.85)";g.shadowBlur=6*d;
+  g.fillStyle="rgba(228,234,246,0.92)";
+  g.fillText(text,c.width/2,c.height/2);
+  const t=new THREE.CanvasTexture(c);
+  t.aspect=c.width/c.height;
+  return t;
+}
+const TEX_GLOW=glowTex(),TEX_RING=ringTex();
+
+/* cena por sistema */
+const V=new THREE.Vector3(),V2=new THREE.Vector3(),V3=new THREE.Vector3();
+let G=null,parts=null;
+function disposeGroup(g){
+  g.traverse(o=>{
+    if(o.geometry)o.geometry.dispose();
+    if(o.material){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(mm=>{if(mm.map)mm.map.dispose();mm.dispose();});}
+  });
+  if(g.parent)g.parent.remove(g);
+}
+function buildScene(){
+  if(G)disposeGroup(G);
+  G=new THREE.Group();arRoot.add(G);
+  const sys=sysNow(),Rt=tfR(sys.fitR);
+  parts={Rt,bodies:[],orbits:[],labels:[]};
+
+  scene.fog=null;
+  /* fundo estrelado */
+  {
+    const N=1400,pos=new Float32Array(N*3);
+    for(let i=0;i<N;i++){
+      const u=Math.random()*2-1,t=Math.random()*TAU,s=Math.sqrt(1-u*u),R=Rt*30*(0.8+0.4*Math.random());
+      pos[i*3]=R*s*Math.cos(t);pos[i*3+1]=R*u;pos[i*3+2]=R*s*Math.sin(t);
+    }
+    const ge=new THREE.BufferGeometry();ge.setAttribute("position",new THREE.BufferAttribute(pos,3));
+    const pm=new THREE.PointsMaterial({color:0xcdd6ea,size:Rt*0.05,sizeAttenuation:true,transparent:true,opacity:0.7});
+    parts.bg=new THREE.Points(ge,pm);G.add(parts.bg);
+  }
+  /* luz */
+  parts.light=new THREE.PointLight(0xfff2dd,1.7,0,0);
+  G.add(parts.light);
+  G.add(new THREE.AmbientLight(0x36405a,0.85));
+
+  /* estrela */
+  const starR=Math.max(Rt*0.04,tfR(sys.star.R*RSUN_AU));
+  parts.starR=starR;
+  parts.star=new THREE.Mesh(new THREE.SphereGeometry(starR,32,20),
+    new THREE.MeshBasicMaterial({color:sys.star.c}));
+  G.add(parts.star);
+  parts.glow=new THREE.Sprite(new THREE.SpriteMaterial({map:TEX_GLOW,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
+  parts.glow.scale.setScalar(starR*8);
+  G.add(parts.glow);
+
+  /* zona habitável */
+  const [h1,h2]=sys.hz.map(tfR);
+  parts.hzm=new THREE.Mesh(new THREE.RingGeometry(h1,h2,128),
+    new THREE.MeshBasicMaterial({color:0x6fdca0,transparent:true,opacity:0.10,side:THREE.DoubleSide,depthWrite:false}));
+  parts.hzm.rotation.x=-Math.PI/2;
+  G.add(parts.hzm);
+
+  /* corpos + órbitas + rótulos */
+  for(const b of sys.bodies){
+    const pr=b.comet?Rt*0.006:Rt*(0.010+0.017*Math.log10(b.Re+1));
+    const mat=new THREE.MeshLambertMaterial({color:b.color,emissive:new THREE.Color(b.color).multiplyScalar(0.10)});
+    const mesh=new THREE.Mesh(new THREE.SphereGeometry(pr,24,16),mat);
+    mesh.userData.b=b;G.add(mesh);
+    let ring=null;
+    if(b.name==="Saturno"){
+      ring=new THREE.Mesh(new THREE.RingGeometry(pr*1.5,pr*2.3,48),
+        new THREE.MeshBasicMaterial({color:0xe5cf9f,transparent:true,opacity:0.55,side:THREE.DoubleSide,depthWrite:false}));
+      ring.rotation.x=-Math.PI/2+0.45;mesh.add(ring);
+    }
+    /* órbita */
+    const ge=new THREE.BufferGeometry();
+    ge.setAttribute("position",new THREE.BufferAttribute(new Float32Array(181*3),3));
+    const line=new THREE.Line(ge,new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.13}));
+    line.frustumCulled=false;G.add(line);
+    /* rótulo */
+    const lt=labelTex(b.name);
+    const lab=new THREE.Sprite(new THREE.SpriteMaterial({map:lt,transparent:true,depthWrite:false,depthTest:false,sizeAttenuation:false}));
+    const k=0.038;lab.scale.set(k*lt.aspect,k,1);lab.center.set(0.5,-0.9);
+    G.add(lab);
+    parts.bodies.push({b,mesh,line,lab,pr});
+  }
+  /* cauda do cometa */
+  {
+    const ge=new THREE.BufferGeometry();
+    ge.setAttribute("position",new THREE.BufferAttribute(new Float32Array(6),3));
+    parts.tail=new THREE.Line(ge,new THREE.LineBasicMaterial({color:0x9fd8e8,transparent:true,opacity:0.5}));
+    parts.tail.frustumCulled=false;G.add(parts.tail);
+  }
+  /* anel de seleção */
+  parts.selRing=new THREE.Sprite(new THREE.SpriteMaterial({map:TEX_RING,transparent:true,depthWrite:false,depthTest:false}));
+  parts.selRing.visible=false;G.add(parts.selRing);
+
+  /* marcador da Terra (modo geo) */
+  parts.earthMark=new THREE.Mesh(new THREE.SphereGeometry(Rt*0.014,20,14),
+    new THREE.MeshLambertMaterial({color:0x7fb2e5,emissive:0x16314d}));
+  parts.earthMark.visible=false;G.add(parts.earthMark);
+  const eLab=labelTex("Terra");
+  parts.earthLab=new THREE.Sprite(new THREE.SpriteMaterial({map:eLab,transparent:true,depthTest:false,sizeAttenuation:false}));
+  parts.earthLab.scale.set(0.038*eLab.aspect,0.038,1);parts.earthLab.center.set(0.5,-0.9);
+  parts.earthLab.visible=false;G.add(parts.earthLab);
+
+  /* trilha geocêntrica */
+  {
+    const N=900,ge=new THREE.BufferGeometry();
+    ge.setAttribute("position",new THREE.BufferAttribute(new Float32Array(N*3),3));
+    ge.setDrawRange(0,0);
+    parts.trail=new THREE.Line(ge,new THREE.LineBasicMaterial({color:0xe8c476,transparent:true,opacity:0.6}));
+    parts.trail.frustumCulled=false;G.add(parts.trail);
+  }
+  /* epiciclos: 2 círculos + 2 segmentos */
+  {
+    const circ=n=>{
+      const pos=new Float32Array(n*3);
+      for(let i=0;i<n;i++){const a=i/n*TAU;pos[i*3]=Math.cos(a);pos[i*3+2]=Math.sin(a);}
+      const ge=new THREE.BufferGeometry();ge.setAttribute("position",new THREE.BufferAttribute(pos,3));
+      return new THREE.LineLoop(ge,new THREE.LineBasicMaterial({color:0xe8c476,transparent:true,opacity:0.4}));
+    };
+    parts.epiD=circ(96);parts.epiE=circ(96);
+    const ge=new THREE.BufferGeometry();
+    ge.setAttribute("position",new THREE.BufferAttribute(new Float32Array(9),3));
+    parts.epiL=new THREE.Line(ge,new THREE.LineBasicMaterial({color:0xe8c476,transparent:true,opacity:0.7}));
+    [parts.epiD,parts.epiE,parts.epiL].forEach(o=>{o.visible=false;o.frustumCulled=false;G.add(o);});
+  }
+  /* varredura de Kepler */
+  parts.sweepG=new THREE.Group();G.add(parts.sweepG);
+  /* linha de visada (observador da curva de luz) */
+  {
+    const ge=new THREE.BufferGeometry();
+    ge.setAttribute("position",new THREE.BufferAttribute(new Float32Array(6),3));
+    parts.los=new THREE.Line(ge,new THREE.LineDashedMaterial({color:0xe8c476,transparent:true,opacity:0.55,dashSize:Rt*0.04,gapSize:Rt*0.06}));
+    parts.los.frustumCulled=false;parts.los.visible=false;G.add(parts.los);
+    const ot=labelTex("◉ observador");
+    parts.losLab=new THREE.Sprite(new THREE.SpriteMaterial({map:ot,transparent:true,depthTest:false,sizeAttenuation:false}));
+    parts.losLab.scale.set(0.034*ot.aspect,0.034,1);parts.losLab.visible=false;G.add(parts.losLab);
+  }
+  resetCam();
+}
+
+/* órbitas: pontos brutos (UA, eclíptica) */
+const orbCache=new Map();
+function orbitPts(b){
+  const key=st.sys+"|"+b.name;
+  let c=orbCache.get(key);
+  if(c&&Math.abs(c.jd-st.jd)<3650)return c.pts;
+  const pts=[];
+  let a,e,w,I,O;
+  if(b.el){
+    const T=(st.jd-2451545)/36525;
+    a=b.el[0]+b.rt[0]*T;e=b.el[1]+b.rt[1]*T;I=(b.el[2]+b.rt[2]*T)*RAD;
+    const vp=b.el[4]+b.rt[4]*T;O=(b.el[5]+b.rt[5]*T)*RAD;w=(vp-(b.el[5]+b.rt[5]*T))*RAD;
+  }else{a=b.a;e=b.e;I=(b.i||0)*RAD;O=(b.O||0)*RAD;w=(b.w||0)*RAD;}
+  for(let i=0;i<=180;i++){
+    const E=i/180*TAU;
+    pts.push(orbToEcl(a*(Math.cos(E)-e),a*Math.sqrt(1-e*e)*Math.sin(E),w,I,O));
+  }
+  orbCache.set(key,{jd:st.jd,pts});
+  return pts;
+}
+/* varredura: 12 fatias de tempo igual */
+function buildSweep(b){
+  while(parts.sweepG.children.length){const c=parts.sweepG.children.pop();c.geometry.dispose();c.material.dispose();}
+  if(!b||b==="star")return;
+  const N=240,pts=[];
+  for(let i=0;i<=N;i++){
+    const M=i/N*TAU;let p;
+    if(b.el){
+      const T=(st.jd-2451545)/36525;
+      const a=b.el[0]+b.rt[0]*T,e=b.el[1]+b.rt[1]*T,I=(b.el[2]+b.rt[2]*T)*RAD;
+      const vp=b.el[4]+b.rt[4]*T,O=b.el[5]+b.rt[5]*T,w=(vp-O)*RAD;
+      const E=solveKepler(M,e);
+      p=orbToEcl(a*(Math.cos(E)-e),a*Math.sqrt(1-e*e)*Math.sin(E),w,I,O*RAD);
+    }else{
+      const E=solveKepler(M,b.e);
+      p=orbToEcl(b.a*(Math.cos(E)-b.e),b.a*Math.sqrt(1-b.e*b.e)*Math.sin(E),(b.w||0)*RAD,(b.i||0)*RAD,(b.O||0)*RAD);
+    }
+    pts.push(w3(new THREE.Vector3(),p.x,p.y,p.z));
+  }
+  const seg=12,per=N/seg|0;
+  for(let s=0;s<seg;s++){
+    const verts=[];
+    for(let i=s*per;i<(s+1)*per;i++){
+      verts.push(0,0,0, pts[i].x,pts[i].y,pts[i].z, pts[i+1].x,pts[i+1].y,pts[i+1].z);
+    }
+    const ge=new THREE.BufferGeometry();
+    ge.setAttribute("position",new THREE.BufferAttribute(new Float32Array(verts),3));
+    const m=new THREE.Mesh(ge,new THREE.MeshBasicMaterial({color:0xe8c476,transparent:true,opacity:s%2?0.16:0.05,side:THREE.DoubleSide,depthWrite:false}));
+    m.frustumCulled=false;
+    parts.sweepG.add(m);
+  }
+}
+
+/* ---------------- fluxo do trânsito ---------------- */
+function fluxNow(){
+  const sys=sysNow(),Rs=sys.star.R*RSUN_AU;
+  let f=1;
+  for(const b of sys.bodies){
+    if(b.comet)continue;
+    const p=bodyPos(b,st.jd);
+    if(p.y<=0)continue;
+    const d=Math.abs(p.x),Rp=b.Re*RE_AU;
+    if(d<Rs+Rp)f-=diskOverlap(Rs,Rp,d)/(Math.PI*Rs*Rs);
+  }
+  return f;
+}
+function drawLC(){
+  const w=lcCv.clientWidth,h=lcCv.clientHeight;
+  lctx.clearRect(0,0,w,h);
+  if(st.lcBuf.length<2)return;
+  const buf=st.lcBuf,t0=buf[0].t,t1=buf[buf.length-1].t;
+  let fmin=1;for(const s of buf)if(s.f<fmin)fmin=s.f;
+  const depth=1-fmin,pad=Math.max(depth*0.25,1e-6);
+  const ymin=fmin-pad,ymax=1+pad;
+  const X=t=>(t-t0)/Math.max(t1-t0,1e-9)*(w-8)+4;
+  const Y=f=>(ymax-f)/(ymax-ymin)*(h-14)+7;
+  lctx.strokeStyle="rgba(255,255,255,0.12)";lctx.lineWidth=1;
+  lctx.beginPath();lctx.moveTo(0,Y(1));lctx.lineTo(w,Y(1));lctx.stroke();
+  lctx.strokeStyle="#e8c476";lctx.lineWidth=1.6;lctx.beginPath();
+  for(let i=0;i<buf.length;i++){const x=X(buf[i].t),y=Y(buf[i].f);i?lctx.lineTo(x,y):lctx.moveTo(x,y);}
+  lctx.stroke();
+  const last=buf[buf.length-1];
+  lctx.fillStyle="#fff";lctx.beginPath();lctx.arc(X(last.t),Y(last.f),2.6,0,TAU);lctx.fill();
+  document.getElementById("lcCap").textContent=
+    depth>1e-7?`prof. máx ${depth>=0.0005?(depth*100).toFixed(2)+"%":(depth*1e6).toFixed(0)+" ppm"}`:"aguardando trânsito…";
+}
+
+/* ---------------- laço principal ---------------- */
+let lastTs=null,picks=[];
+function spdDays(){
+  const v=+spd.value;
+  return Math.sign(v)*(Math.pow(10,Math.abs(v)/25)-1)*0.1*sysNow().tscale;
+}
+function spdLabel(){
+  const d=Math.abs(spdDays());let s;
+  if(d<1/24)s=(d*1440).toFixed(0)+" min/s";
+  else if(d<2)s=(d*24).toFixed(1)+" h/s";
+  else if(d<400)s=d.toFixed(d<20?1:0)+" d/s";
+  else s=(d/365.25).toFixed(1)+" a/s";
+  spdLab.textContent=(spdDays()<0?"−":"")+s;
+}
+const fmtD=new Intl.DateTimeFormat("pt-BR",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"});
+
+function loop(ts,frame){
+  if(lastTs==null)lastTs=ts;
+  const dt=Math.min((ts-lastTs)/1000,0.1);lastTs=ts;
+  if(st.playing)st.jd+=spdDays()*dt;
+  const sys=sysNow();
+
+  let earth=null;
+  if(st.geo&&st.sys==="solar")earth=bodyPos(sys.bodies[2],st.jd);
+  const offX=earth?-earth.x:0,offY=earth?-earth.y:0,offZ=earth?-earth.z:0;
+
+  /* estrela / luz / HZ */
+  w3(V,offX,offY,offZ);
+  parts.star.position.copy(V);parts.glow.position.copy(V);parts.light.position.copy(V);
+  parts.hzm.visible=st.hz&&!st.geo;
+  parts.earthMark.visible=st.geo;parts.earthLab.visible=st.geo&&st.labels&&!AR.active;
+  parts.earthLab.position.set(0,0,0);
+
+  /* linha de visada */
+  parts.los.visible=st.lcOn&&!st.geo;
+  parts.losLab.visible=parts.los.visible&&!AR.active;
+  if(parts.los.visible){
+    const a=parts.los.geometry.attributes.position.array;
+    a[0]=0;a[1]=0;a[2]=parts.Rt*1.55;a[3]=V.x;a[4]=V.y;a[5]=V.z;
+    parts.los.geometry.attributes.position.needsUpdate=true;
+    parts.los.computeLineDistances();
+    parts.losLab.position.set(0,0,parts.Rt*1.55);
+  }
+
+  /* corpos */
+  picks.length=0;
+  picks.push({b:"star",v:V.clone()});
+  let halleyW=null,halleyStarW=V.clone();
+  for(const it of parts.bodies){
+    const b=it.b,p=bodyPos(b,st.jd);
+    const isEarthGeo=st.geo&&b.name==="Terra";
+    it.mesh.visible=!isEarthGeo;
+    w3(V2,p.x+offX,p.y+offY,p.z+offZ);
+    it.mesh.position.copy(V2);
+    it.lab.position.copy(V2);
+    it.lab.visible=st.labels&&!isEarthGeo&&!AR.active;
+    if(!isEarthGeo)picks.push({b,v:V2.clone()});
+    if(b.comet)halleyW=V2.clone();
+    /* órbita */
+    it.line.visible=st.orbits;
+    if(st.orbits){
+      const pts=orbitPts(b),arr=it.line.geometry.attributes.position.array;
+      for(let i=0;i<pts.length;i++){
+        w3(V3,pts[i].x+offX,pts[i].y+offY,pts[i].z+offZ);
+        arr[i*3]=V3.x;arr[i*3+1]=V3.y;arr[i*3+2]=V3.z;
+      }
+      it.line.geometry.attributes.position.needsUpdate=true;
+      it.line.material.opacity=st.sel===b?0.45:0.13;
+      it.line.material.color.set(st.sel===b?0xe8c476:0xffffff);
+    }
+  }
+  /* cauda do Halley */
+  if(halleyW){
+    const dir=halleyW.clone().sub(halleyStarW);
+    const L=Math.max(0,parts.Rt*0.16-dir.length()*0.06);
+    parts.tail.visible=L>parts.Rt*0.01;
+    if(parts.tail.visible){
+      dir.normalize().multiplyScalar(L);
+      const a=parts.tail.geometry.attributes.position.array;
+      a[0]=halleyW.x;a[1]=halleyW.y;a[2]=halleyW.z;
+      a[3]=halleyW.x+dir.x;a[4]=halleyW.y+dir.y;a[5]=halleyW.z+dir.z;
+      parts.tail.geometry.attributes.position.needsUpdate=true;
+    }
+  }
+  /* anel de seleção */
+  if(st.sel&&st.sel!=="star"){
+    const it=parts.bodies.find(q=>q.b===st.sel);
+    if(it){parts.selRing.visible=true;parts.selRing.position.copy(it.mesh.position);parts.selRing.scale.setScalar(it.pr*4.4);}
+  }else parts.selRing.visible=st.sel==="star";
+  if(st.sel==="star"){parts.selRing.position.copy(parts.star.position);parts.selRing.scale.setScalar(parts.starR*3);}
+
+  /* trilha geocêntrica */
+  if(st.geo&&st.sel&&st.sel!=="star"){
+    const step=(st.sel.P?st.sel.P:Math.pow(st.sel.el[0],1.5)*365.25)/700;
+    if(st.lastTrailJd==null||Math.abs(st.jd-st.lastTrailJd)>=step){
+      const e=bodyPos(sys.bodies[2],st.jd),p=bodyPos(st.sel,st.jd);
+      st.trail.push({x:p.x-e.x,y:p.y-e.y,z:p.z-e.z});
+      if(st.trail.length>900)st.trail.shift();
+      st.lastTrailJd=st.jd;
+      const arr=parts.trail.geometry.attributes.position.array;
+      for(let i=0;i<st.trail.length;i++){
+        w3(V3,st.trail[i].x,st.trail[i].y,st.trail[i].z);
+        arr[i*3]=V3.x;arr[i*3+1]=V3.y;arr[i*3+2]=V3.z;
+      }
+      parts.trail.geometry.setDrawRange(0,st.trail.length);
+      parts.trail.geometry.attributes.position.needsUpdate=true;
+    }
+    parts.trail.visible=true;
+  }else parts.trail.visible=false;
+
+  /* epiciclos */
+  const epiOn=st.geo&&st.epi&&st.sel&&st.sel!=="star"&&st.sel.name!=="Terra"&&earth;
+  parts.epiD.visible=parts.epiE.visible=parts.epiL.visible=!!epiOn;
+  if(epiOn){
+    const plV=bodyPos(st.sel,st.jd);
+    w3(V2,plV.x,plV.y,plV.z);                       // deferente (vetor heliocêntrico a partir da Terra)
+    w3(V3,plV.x-earth.x,plV.y-earth.y,plV.z-earth.z); // posição geocêntrica real
+    const rD=Math.hypot(V2.x,V2.z),rE=V2.distanceTo(V3);
+    parts.epiD.scale.set(rD,1,rD);parts.epiD.position.set(0,V2.y,0);
+    parts.epiE.scale.set(rE,1,rE);parts.epiE.position.copy(V2);
+    const a=parts.epiL.geometry.attributes.position.array;
+    a[0]=0;a[1]=0;a[2]=0;a[3]=V2.x;a[4]=V2.y;a[5]=V2.z;a[6]=V3.x;a[7]=V3.y;a[8]=V3.z;
+    parts.epiL.geometry.attributes.position.needsUpdate=true;
+  }
+  /* varredura */
+  parts.sweepG.visible=st.sweep&&!st.geo;
+
+  /* curva de luz */
+  if(st.lcOn){
+    if(st.lastJd!=null&&st.jd<st.lastJd)st.lcBuf.length=0;
+    st.lcBuf.push({t:st.jd,f:fluxNow()});
+    const inner=sys.bodies.reduce((m,b)=>!b.comet&&(b.P||1e9)<(m.P||1e9)?b:m,sys.bodies[0]);
+    const Pw=(st.sel&&st.sel!=="star"&&st.sel.P)?st.sel.P:(inner.P||365);
+    const win=3.2*Pw;
+    while(st.lcBuf.length&&st.lcBuf[0].t<st.jd-win)st.lcBuf.shift();
+    if(st.lcBuf.length>2600)st.lcBuf.splice(0,st.lcBuf.length-2600);
+    drawLC();
+  }
+  st.lastJd=st.jd;
+
+  if(parts.bg)parts.bg.visible=!AR.active;
+  if(AR.mode==='xr'&&frame&&!AR.placed&&AR.hitSource){
+    const hits=frame.getHitTestResults(AR.hitSource);
+    if(hits.length){
+      const pose=hits[0].getPose(AR.refSpace);
+      AR.reticle.visible=true;
+      AR.reticle.matrix.fromArray(pose.transform.matrix);
+    }else AR.reticle.visible=false;
+  }
+  if(!AR.active)updCam();
+  else if(AR.mode==='gyro')gyroCam();
+  renderer.render(scene,camera);
+  dateOut.textContent=fmtD.format(jdToDate(st.jd));
+  if(st.sel)updateInfo();
+}
+
+/* ---------------- info ---------------- */
+const fN=(x,d=3)=>x.toLocaleString("pt-BR",{maximumFractionDigits:d,minimumFractionDigits:0});
+const kv=(k,v)=>`<div class="kv"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+function updateInfo(){
+  const sys=sysNow(),g=document.getElementById("infoGrid");
+  if(st.sel==="star"){
+    infoName.firstChild.textContent=sys.star.name;
+    infoKind.textContent="estrela";
+    g.innerHTML=kv("Raio",fN(sys.star.R,3)+" R☉")+kv("Massa",fN(sys.star.M,3)+" M☉")+kv("Luminosidade",fN(sys.star.L,4)+" L☉")+kv("Zona habitável",fN(sys.hz[0],3)+"–"+fN(sys.hz[1],3)+" UA");
+    return;
+  }
+  const b=st.sel,p=bodyPos(b,st.jd);
+  const a=p.a,GM=GM_SUN*sys.star.M;
+  const v=Math.sqrt(GM*(2/(p.r*AU_KM)-1/(a*AU_KM)));
+  const P=b.P?b.P:Math.pow(a,1.5)*365.25;
+  const Rs=sys.star.R*RSUN_AU,depth=Math.pow(b.Re*RE_AU/Rs,2);
+  infoName.firstChild.textContent=b.name;
+  infoKind.textContent=b.comet?"cometa":"planeta";
+  g.innerHTML=
+    kv("Semieixo a",fN(a,a<0.1?4:3)+" UA")+
+    kv("Excentricidade",fN(p.e,4))+
+    kv("Período",P<1000?fN(P,1)+" dias":fN(P/365.25,1)+" anos")+
+    kv("Inclinação",fN(b.el?b.el[2]:(b.i||0),2)+"°")+
+    kv("Distância agora",fN(p.r,a<0.1?4:3)+" UA")+
+    kv("Velocidade",fN(v,1)+" km/s")+
+    kv("Raio",fN(b.Re,2)+" R⊕")+
+    (st.sys!=="solar"?kv("Prof. do trânsito",depth>=0.0005?fN(depth*100,2)+"%":fN(depth*1e6,0)+" ppm"):"");
+}
+function select(b){
+  st.sel=b;
+  if(b){infoCard.classList.add("show");updateInfo();}
+  else infoCard.classList.remove("show");
+  st.trail.length=0;st.lastTrailJd=null;
+  if(parts){parts.trail.geometry.setDrawRange(0,0);buildSweep(st.sweep?b:null);}
+}
+infoX.onclick=()=>select(null);
+
+/* ---------------- interação ---------------- */
+const ptrs=new Map();let pinch0=null,down=null;
+cv.addEventListener("pointerdown",e=>{
+  cv.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  down={x:e.clientX,y:e.clientY,t:performance.now(),moved:0};
+  if(ptrs.size===2){
+    const[a,b]=[...ptrs.values()];
+    pinch0={d:Math.hypot(a.x-b.x,a.y-b.y),dist:rig.dist,mx:(a.x+b.x)/2,my:(a.y+b.y)/2,tgt:rig.tgt.clone(),s:arRoot.scale.x};
+  }
+});
+cv.addEventListener("pointermove",e=>{
+  if(!ptrs.has(e.pointerId))return;
+  const prev=ptrs.get(e.pointerId);
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(down)down.moved+=Math.hypot(e.clientX-prev.x,e.clientY-prev.y);
+  if(AR.active){
+    if(ptrs.size===1){
+      arRoot.rotation.y+=(e.clientX-prev.x)*0.008;
+    }else if(ptrs.size===2&&pinch0){
+      const[a,b]=[...ptrs.values()];
+      const d=Math.hypot(a.x-b.x,a.y-b.y),base=arScale();
+      arRoot.scale.setScalar(Math.max(base*0.15,Math.min(base*6,pinch0.s*d/Math.max(pinch0.d,1))));
+    }
+    return;
+  }
+  if(ptrs.size===1){
+    rig.theta+=(e.clientX-prev.x)*0.005;
+    rig.phi-=(e.clientY-prev.y)*0.005;
+  }else if(ptrs.size===2&&pinch0){
+    const[a,b]=[...ptrs.values()];
+    const d=Math.hypot(a.x-b.x,a.y-b.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+    rig.dist=Math.max(parts.Rt*0.03,Math.min(parts.Rt*12,pinch0.dist*pinch0.d/Math.max(d,1)));
+    /* pan com o ponto médio */
+    const right=new THREE.Vector3().setFromMatrixColumn(camera.matrix,0);
+    const up=new THREE.Vector3().setFromMatrixColumn(camera.matrix,1);
+    const k=rig.dist*0.0016;
+    rig.tgt.copy(pinch0.tgt)
+      .addScaledVector(right,-(mx-pinch0.mx)*k)
+      .addScaledVector(up,(my-pinch0.my)*k);
+  }
+});
+function endPtr(e){
+  ptrs.delete(e.pointerId);
+  if(ptrs.size<2)pinch0=null;
+  if(down&&down.moved<8&&performance.now()-down.t<450&&ptrs.size===0){
+    if(AR.mode==='xr'&&!AR.placed){down=null;return;}
+    let best=null,bd=30;
+    for(const h of picks){
+      V.copy(h.v).project(camera);
+      if(V.z>1)continue;
+      const sx=(V.x+1)/2*W,sy=(1-V.y)/2*H;
+      const d=Math.hypot(sx-e.clientX,sy-e.clientY);
+      if(d<bd){bd=d;best=h;}
+    }
+    select(best?best.b:null);
+  }
+  down=null;
+}
+cv.addEventListener("pointerup",endPtr);
+cv.addEventListener("pointercancel",endPtr);
+cv.addEventListener("wheel",e=>{
+  e.preventDefault();
+  rig.dist=Math.max(parts.Rt*0.03,Math.min(parts.Rt*12,rig.dist*Math.exp(e.deltaY*0.0012)));
+},{passive:false});
+
+/* ---------------- UI ---------------- */
+const drawer=document.getElementById("drawer"),scrim=document.getElementById("scrim");
+btnMenu.onclick=()=>{drawer.classList.add("open");scrim.classList.add("show");dateIn.value=jdToDate(st.jd).toISOString().slice(0,10);};
+scrim.onclick=()=>{drawer.classList.remove("open");scrim.classList.remove("show");};
+btnPlay.onclick=()=>{st.playing=!st.playing;icPause.style.display=st.playing?"":"none";icPlay.style.display=st.playing?"none":"";};
+spd.oninput=spdLabel;
+btnCam.onclick=()=>resetCam();
+
+const chipsBox=document.getElementById("sysChips");
+for(const key in SYSTEMS){
+  const b=document.createElement("button");
+  b.className="chip"+(key===st.sys?" on":"");
+  b.textContent=SYSTEMS[key].label;
+  b.onclick=()=>{
+    st.sys=key;
+    chipsBox.querySelectorAll(".chip").forEach(c=>c.classList.remove("on"));
+    b.classList.add("on");
+    sysOut.textContent=SYSTEMS[key].label+" · 3D";
+    st.sel=null;infoCard.classList.remove("show");
+    st.geo=false;tgGeo.checked=false;
+    orbCache.clear();st.lcBuf.length=0;st.trail.length=0;st.lastTrailJd=null;
+    document.querySelectorAll(".solarOnly").forEach(el=>el.classList.toggle("hide",key!=="solar"));
+    buildScene();spdLabel();
+    if(AR.active)arRoot.scale.setScalar(arScale());
+    drawer.classList.remove("open");scrim.classList.remove("show");
+  };
+  chipsBox.appendChild(b);
+}
+btnToday.onclick=()=>{st.jd=dateToJD(new Date());st.lcBuf.length=0;st.trail.length=0;st.lastTrailJd=null;};
+dateIn.onchange=()=>{
+  if(!dateIn.value)return;
+  const[y,m,d]=dateIn.value.split("-").map(Number);
+  st.jd=dateToJD(new Date(Date.UTC(y,m-1,d,12)));
+  st.lcBuf.length=0;st.trail.length=0;st.lastTrailJd=null;
+};
+tgOrbits.onchange=e=>st.orbits=e.target.checked;
+tgLabels.onchange=e=>st.labels=e.target.checked;
+tgHZ.onchange=e=>st.hz=e.target.checked;
+tgScale.onchange=e=>{
+  st.real=e.target.checked;
+  orbCache.clear();buildScene();
+  if(st.sweep&&st.sel)buildSweep(st.sel);
+};
+tgSweep.onchange=e=>{st.sweep=e.target.checked;buildSweep(st.sweep?st.sel:null);};
+tgLC.onchange=e=>{
+  st.lcOn=e.target.checked;
+  lcPanel.classList.toggle("show",st.lcOn);
+  st.lcBuf.length=0;resize();
+};
+tgGeo.onchange=e=>{
+  st.geo=e.target.checked;
+  st.trail.length=0;st.lastTrailJd=null;
+  if(parts)parts.trail.geometry.setDrawRange(0,0);
+  if(st.geo&&(!st.sel||st.sel==="star"||st.sel.name==="Terra"))select(sysNow().bodies[3]);
+  resetCam();
+};
+tgEpi.onchange=e=>st.epi=e.target.checked;
+
+const fmtE=new Intl.DateTimeFormat("pt-BR",{day:"2-digit",month:"long",year:"numeric",timeZone:"UTC"});
+btnEcl.onclick=()=>{
+  const list=document.getElementById("eclList");
+  list.innerHTML="";list.classList.add("show");
+  for(const ev of nextEclipses(st.jd,6)){
+    const b=document.createElement("button");
+    const ic=ev.kind==="Solar"?"☀":"☾";
+    b.innerHTML=`<span>${ic} ${fmtE.format(jdToDate(ev.jd))}</span><span class="tag">${ev.kind} · ${ev.type}</span>`;
+    b.onclick=()=>{
+      st.jd=ev.jd;st.playing=false;
+      icPause.style.display="none";icPlay.style.display="";
+      st.lcBuf.length=0;st.trail.length=0;st.lastTrailJd=null;
+      drawer.classList.remove("open");scrim.classList.remove("show");
+    };
+    list.appendChild(b);
+  }
+};
+
+/* ---------------- AR (WebXR + fallback giroscópio) ---------------- */
+const AR={active:false,mode:null,placed:false,session:null,hitSource:null,refSpace:null,reticle:null,video:null};
+const btnAR=document.getElementById("btnAR");
+AR.reticle=new THREE.Mesh(
+  new THREE.RingGeometry(0.06,0.085,40).rotateX(-Math.PI/2),
+  new THREE.MeshBasicMaterial({color:0xe8c476,transparent:true,opacity:0.9,depthWrite:false}));
+AR.reticle.matrixAutoUpdate=false;AR.reticle.visible=false;scene.add(AR.reticle);
+
+function arScale(){return (AR.mode==='xr'?0.35:0.55)/parts.Rt;}  // raio-alvo em metros
+
+async function startXR(){
+  const session=await navigator.xr.requestSession('immersive-ar',
+    {requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay'],domOverlay:{root:document.body}});
+  AR.session=session;AR.mode='xr';AR.active=true;AR.placed=false;
+  renderer.xr.setReferenceSpaceType('local');
+  await renderer.xr.setSession(session);
+  AR.refSpace=await session.requestReferenceSpace('local');
+  const viewer=await session.requestReferenceSpace('viewer');
+  AR.hitSource=await session.requestHitTestSource({space:viewer});
+  renderer.setClearColor(0x000000,0);
+  arRoot.scale.setScalar(arScale());
+  arRoot.position.set(0,-0.4,-1.2);   // pré-visualização flutuando até ancorar
+  session.addEventListener('select',()=>{
+    if(AR.reticle.visible){
+      arRoot.position.setFromMatrixPosition(AR.reticle.matrix);
+      arRoot.position.y+=0.02;
+      AR.placed=true;AR.reticle.visible=false;
+    }
+  });
+  session.addEventListener('end',stopAR);
+  btnAR.classList.add('ar-on');
+}
+
+/* fallback: câmera como fundo + orientação do aparelho */
+const GY={zee:new THREE.Vector3(0,0,1),euler:new THREE.Euler(),
+  q0:new THREE.Quaternion(),q1:new THREE.Quaternion(-Math.sqrt(0.5),0,0,Math.sqrt(0.5)),data:null};
+function onGyro(e){GY.data=e;}
+function gyroCam(){
+  const e=GY.data;if(!e||e.alpha==null)return;
+  const o=(((screen.orientation&&screen.orientation.angle)||window.orientation||0))*RAD;
+  GY.euler.set(e.beta*RAD,e.alpha*RAD,-e.gamma*RAD,'YXZ');
+  camera.position.set(0,0,0);
+  camera.quaternion.setFromEuler(GY.euler).multiply(GY.q1).multiply(GY.q0.setFromAxisAngle(GY.zee,-o));
+}
+async function startGyro(){
+  if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
+    const r=await DeviceOrientationEvent.requestPermission().catch(()=>'denied');
+    if(r!=='granted')throw new Error('permissão de movimento negada');
+  }
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+  const v=document.createElement('video');
+  v.setAttribute('playsinline','');v.muted=true;v.autoplay=true;v.srcObject=stream;
+  Object.assign(v.style,{position:'fixed',inset:'0',width:'100%',height:'100%',objectFit:'cover',zIndex:'-1'});
+  document.body.appendChild(v);
+  await v.play();
+  AR.video=v;AR.mode='gyro';AR.active=true;
+  addEventListener('deviceorientation',onGyro);
+  renderer.setClearColor(0x000000,0);
+  arRoot.scale.setScalar(arScale());
+  arRoot.position.set(0,-0.35,-1.6);
+  btnAR.classList.add('ar-on');
+}
+
+function stopAR(){
+  if(!AR.active&&!AR.session&&!AR.video)return;
+  const sess=AR.session;
+  AR.active=false;AR.mode=null;AR.placed=false;AR.session=null;
+  if(AR.hitSource){try{AR.hitSource.cancel&&AR.hitSource.cancel();}catch(e){}AR.hitSource=null;}
+  if(sess){try{sess.end();}catch(e){}}
+  if(AR.video){
+    try{AR.video.srcObject.getTracks().forEach(t=>t.stop());}catch(e){}
+    AR.video.remove();AR.video=null;
+    removeEventListener('deviceorientation',onGyro);GY.data=null;
+  }
+  AR.reticle.visible=false;
+  renderer.setClearColor(0x05070d,1);
+  arRoot.position.set(0,0,0);arRoot.scale.setScalar(1);arRoot.rotation.set(0,0,0);
+  camera.position.set(0,0,0);camera.quaternion.set(0,0,0,1);
+  resetCam();resize();
+  btnAR.classList.remove('ar-on');
+}
+
+btnAR.onclick=async()=>{
+  if(AR.active){stopAR();return;}
+  let xrOk=false;
+  try{xrOk=!!(navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar').catch(()=>false));}catch(e){}
+  try{
+    if(xrOk){
+      try{await startXR();return;}catch(e){/* cai para o modo giroscópio */}
+    }
+    await startGyro();
+  }catch(err){
+    stopAR();
+    alert("Não foi possível iniciar o AR: "+(err&&err.message||err)+
+      "\n\nRequisitos: página hospedada em HTTPS, permissão de câmera e de sensores de movimento.");
+  }
+};
+
+resize();
+buildScene();
+spdLabel();
+renderer.setAnimationLoop(loop);
+</script>
+</body>
+</html>
